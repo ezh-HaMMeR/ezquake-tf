@@ -7,6 +7,7 @@ void FrameCapture_FrameStart(void);
 void FrameCapture_FrameEnd(void);
 void FrameCapture_InputBegin(void);
 void FrameCapture_InputEnd(int mouse_x, int mouse_y);
+void FrameCapture_MouseReports(int count, float active_hz);
 void FrameCapture_RenderBegin(void);
 void FrameCapture_RenderEnd(void);
 void FrameCapture_SwapBegin(void);

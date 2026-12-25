@@ -113,6 +113,7 @@ qbool vid_hwgamma_enabled = false;
 static qbool mouse_active = false;
 qbool mouseinitialized = false; // unfortunately non static, lame...
 int mx, my;
+int mouse_report_events, mouse_report_x, mouse_report_y;
 static int old_x = 0, old_y = 0;
 extern double cursor_x, cursor_y;
 
@@ -314,6 +315,7 @@ static void GrabMouse(qbool grab, qbool raw)
 	SDL_SetWindowGrab(sdl_window, grab ? SDL_TRUE : SDL_FALSE);
 	SDL_SetRelativeMouseMode((raw && grab) ? SDL_TRUE : SDL_FALSE);
 	SDL_GetRelativeMouseState(NULL, NULL);
+	IN_ResetMouseReports();
 
 	// never show real cursor in fullscreen
 	if (r_fullscreen.integer) {
@@ -369,6 +371,7 @@ static void IN_Frame(void)
 		return;
 	}
 
+	mouse_report_events = mouse_report_x = mouse_report_y = 0;
 	FrameCapture_InputBegin();
 	HandleEvents();
 
@@ -883,6 +886,11 @@ static void HandleEvents(void)
 					Con_Printf("motion event, which=%d\n", event.motion.which);
 				}
 #endif
+				if (event.motion.xrel || event.motion.yrel) {
+					++mouse_report_events;
+					mouse_report_x += event.motion.xrel;
+					mouse_report_y += event.motion.yrel;
+				}
 				if (!track_movement_through_state) {
 					float factor = (IN_MouseTrackingRequired() ? cursor_sensitivity.value : 1);
 

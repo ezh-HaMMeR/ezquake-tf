@@ -17,6 +17,8 @@ typedef struct {
 	float x, y, z, yaw, pitch, maxfps, tweak;
 	int frame, mouse_x, mouse_y, physics, state, focused, minimized, key_dest;
 	int vsync, lag_fix, hz, marker, draw_calls, world_polys, texture_binds;
+	int mouse_reports;
+	float mouse_report_hz;
 } frame_capture_row_t;
 
 static frame_capture_row_t *rows;
@@ -38,14 +40,14 @@ static void FrameCapture_Stop(void)
 	/* All formatting and file writes happen after recording stops. */
 	fprintf(output, "# CPU-side timings; render_ms includes swap_ms; not GPU or scanout measurements\n");
 	fprintf(output, "# release=%s version=%s samples=%u\n", EZQUAKE_TF_RELEASE_VERSION, VERSION, row_count);
-	fprintf(output, "frame,time_s,interval_ms,work_ms,input_ms,render_ms,swap_ms,tail_ms,x,y,z,yaw,pitch,mouse_x,mouse_y,physics,state,focused,minimized,key_dest,vsync,lag_fix,tweak_ms,maxfps,hz,marker,draw_calls,world_polys,texture_binds\n");
+	fprintf(output, "frame,time_s,interval_ms,work_ms,input_ms,render_ms,swap_ms,tail_ms,x,y,z,yaw,pitch,mouse_x,mouse_y,physics,state,focused,minimized,key_dest,vsync,lag_fix,tweak_ms,maxfps,hz,marker,draw_calls,world_polys,texture_binds,mouse_reports,mouse_report_hz\n");
 	for (i = 0; i < row_count; ++i) {
 		const frame_capture_row_t *r = &rows[i];
-		fprintf(output, "%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.3f,%.3f,%.4f,%.4f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.1f,%d,%d,%d,%d,%d\n",
+		fprintf(output, "%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.3f,%.3f,%.4f,%.4f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.1f,%d,%d,%d,%d,%d,%d,%.3f\n",
 			r->frame, r->time_s, r->interval_ms, r->work_ms, r->input_ms, r->render_ms, r->swap_ms, r->tail_ms,
 			r->x, r->y, r->z, r->yaw, r->pitch, r->mouse_x, r->mouse_y, r->physics, r->state, r->focused,
 			r->minimized, r->key_dest, r->vsync, r->lag_fix, r->tweak, r->maxfps, r->hz, r->marker,
-			r->draw_calls, r->world_polys, r->texture_binds);
+			r->draw_calls, r->world_polys, r->texture_binds, r->mouse_reports, r->mouse_report_hz);
 	}
 	failed = ferror(output) != 0;
 	if (fclose(output) != 0)
@@ -182,6 +184,14 @@ void FrameCapture_InputEnd(int mouse_x, int mouse_y)
 		current.input_ms += (Sys_DoubleTime() - input_start) * 1000;
 		current.mouse_x += mouse_x; current.mouse_y += mouse_y;
 		input_pending = false;
+	}
+}
+
+void FrameCapture_MouseReports(int count, float active_hz)
+{
+	if (in_frame) {
+		current.mouse_reports += count;
+		current.mouse_report_hz = active_hz;
 	}
 }
 

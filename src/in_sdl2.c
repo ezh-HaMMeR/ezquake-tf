@@ -25,6 +25,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "input.h"
 #include "keys.h"
 #include "movie.h"
+#include "mouse_report_resample.h"
+#include "tr_types.h"
+#include "frame_capture.h"
 
 #ifndef _WIN32
 #include <sys/time.h>
@@ -37,6 +40,16 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 static void in_joystick_callback(cvar_t *var, char *value, qbool *cancel);
 
 cvar_t	m_filter        = {"m_filter",       "0", CVAR_SILENT};
+static cvar_t m_report_hz = {"m_report_hz", "0"};
+static mouse_report_resample_t report_resample;
+static double report_resample_hz;
+
+void IN_ResetMouseReports(void)
+{
+	MouseReport_Reset(&report_resample);
+	report_resample_hz = 0;
+}
+
 cvar_t	cl_keypad       = {"cl_keypad",      "1", CVAR_SILENT};
 
 /*  Joystick cvars.  */
@@ -64,6 +77,9 @@ cvar_t	joy_yawsensitivity	= {"joyyawsensitivity",		"-1.0",	CVAR_SILENT };
 
 extern cvar_t	movie_steadycam, movie_fps;
 extern int	mx, my;
+extern int mouse_report_events, mouse_report_x, mouse_report_y;
+extern cvar_t in_raw, cl_maxfps;
+extern qbool ActiveApp, Minimized;
 extern qbool	mouseinitialized;
 
 extern void IN_StartupMouse(void);
@@ -78,8 +94,14 @@ void IN_MouseMove (usercmd_t *cmd)
 {
 	static int old_mouse_x = 0, old_mouse_y = 0;
 
-	if (!mouseinitialized)
+	double report_hz = bound(0.0, m_report_hz.value, 8000.0);
+	qbool report_enabled = report_hz >= 50 && in_raw.integer && !m_filter.value &&
+		!m_accel.value && ActiveApp && !Minimized && key_dest == key_game;
+
+	if (!mouseinitialized) {
+		IN_ResetMouseReports();
 		return;
+	}
 
 	//
 	// Do not move the player if we're in HUD editor or menu mode.
@@ -126,6 +148,30 @@ void IN_MouseMove (usercmd_t *cmd)
 			mouse_y *= sensitivity.value;
 		}
 
+		if (report_enabled) {
+			double output_x, output_y, frame_ms = cls.trueframetime * 1000.0;
+			int reports = mouse_report_events;
+			if (report_resample_hz != report_hz) {
+				IN_ResetMouseReports();
+				report_resample_hz = report_hz;
+			}
+			// A synchronized display consumes one frame per refresh even when the CPU
+			// samples input at slightly irregular intervals.
+			if (VID_VSyncIsOn() && glConfig.displayFrequency > 0 &&
+				(cl_maxfps.value <= 0 || cl_maxfps.value >= glConfig.displayFrequency)) {
+				double period = 1000.0 / glConfig.displayFrequency;
+				if (frame_ms > 0 && frame_ms < 2 * period) frame_ms = period;
+			}
+			if (mouse_report_x != mx || mouse_report_y != my) reports = -1;
+			MouseReport_Step(&report_resample, reports, mouse_x, mouse_y,
+				Sys_DoubleTime() * 1000.0, frame_ms, report_hz, &output_x, &output_y);
+			mouse_x = (float)output_x;
+			mouse_y = (float)output_y;
+		} else {
+			IN_ResetMouseReports();
+		}
+		FrameCapture_MouseReports(mouse_report_events, (float)report_resample_hz);
+
 		// add mouse X/Y movement to cmd
 		if ((in_strafe.state & 1) || (lookstrafe.value && mlook_active))
 			cmd->sidemove += m_side.value * mouse_x;
@@ -149,11 +195,13 @@ void IN_MouseMove (usercmd_t *cmd)
 		}
 	}
 	else {
+		IN_ResetMouseReports();
 		old_mouse_x = mx * cursor_sensitivity.value;
 		old_mouse_y = my * cursor_sensitivity.value;
 	}
 
 	mx = my = 0; // clear for next update
+	mouse_report_events = mouse_report_x = mouse_report_y = 0;
 }
 
 
@@ -551,6 +599,7 @@ void IN_Init (void)
 {
 	Cvar_SetCurrentGroup (CVAR_GROUP_INPUT_MOUSE);
 	Cvar_Register (&m_filter);
+	Cvar_Register (&m_report_hz);
 
 	Cvar_SetCurrentGroup (CVAR_GROUP_INPUT_KEYBOARD);
 	Cvar_Register (&cl_keypad);
@@ -566,6 +615,7 @@ void IN_Init (void)
 
 void IN_Shutdown(void)
 {
+	IN_ResetMouseReports();
 	IN_DeactivateMouse(); // btw we trying de init this in video shutdown too...
 
 #ifdef __APPLE__

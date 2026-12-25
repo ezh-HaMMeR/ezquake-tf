@@ -771,6 +771,9 @@ if(BUILD_CFG_EDITOR_TESTS)
     add_executable(vid_vsync_timing_tests EXCLUDE_FROM_ALL ${PROJECT_SOURCE_DIR}/tests/vid_vsync_timing_tests.c)
     target_include_directories(vid_vsync_timing_tests PRIVATE ${SOURCE_DIR})
     add_test(NAME vid_vsync_timing COMMAND vid_vsync_timing_tests)
+    add_executable(mouse_report_tests EXCLUDE_FROM_ALL ${PROJECT_SOURCE_DIR}/tests/mouse_report_tests.c)
+    target_include_directories(mouse_report_tests PRIVATE ${SOURCE_DIR})
+    add_test(NAME mouse_report COMMAND mouse_report_tests)
     add_executable(image_decode_memory_tests EXCLUDE_FROM_ALL
             ${PROJECT_SOURCE_DIR}/tests/image_decode_memory_tests.c
             ${SOURCE_DIR}/image_decode_memory.c)
